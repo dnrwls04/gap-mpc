@@ -1,0 +1,186 @@
+[
+  {
+    "case": "oval_clear_+0.00",
+    "solver": "ipopt",
+    "track": "oval",
+    "obstacles": false,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 11.8,
+    "progress": 1.0073858351313845,
+    "min_clearance": 0.33308901547084396,
+    "max_speed": 3.000031205851288,
+    "mean_compute_ms": 100.59891732693728,
+    "p95_compute_ms": 338.5381273459643,
+    "max_compute_ms": 342.7855810150504,
+    "mean_solve_ms": 64.89666930194629,
+    "p95_solve_ms": 304.0772039908916,
+    "mean_core_solve_ms": 64.89666930194629,
+    "over_100ms": 15,
+    "steps": 118,
+    "statuses": {
+      "optimized": 107,
+      "reused_verified": 11
+    },
+    "failures": {
+      "rollout rejected / Solve_Succeeded": 2,
+      "solver rejected / Maximum_CpuTime_Exceeded": 9
+    }
+  },
+  {
+    "case": "oval_obstacles_+0.00",
+    "solver": "ipopt",
+    "track": "oval",
+    "obstacles": true,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 12.4,
+    "progress": 1.0056814116395267,
+    "min_clearance": 0.1437807094336095,
+    "max_speed": 3.000047418311569,
+    "mean_compute_ms": 125.4582759068017,
+    "p95_compute_ms": 339.42999532446265,
+    "max_compute_ms": 341.1603318527341,
+    "mean_solve_ms": 89.68551762612357,
+    "p95_solve_ms": 304.25453847274184,
+    "mean_core_solve_ms": 89.68551762612357,
+    "over_100ms": 32,
+    "steps": 124,
+    "statuses": {
+      "optimized": 99,
+      "reused_verified": 25
+    },
+    "failures": {
+      "solver rejected / Maximum_CpuTime_Exceeded": 16,
+      "rollout rejected / Solve_Succeeded": 3,
+      "solver rejected / Infeasible_Problem_Detected": 5,
+      "solver rejected / Restoration_Failed": 1
+    }
+  },
+  {
+    "case": "tight_clear_+0.00",
+    "solver": "ipopt",
+    "track": "tight",
+    "obstacles": false,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 9.0,
+    "progress": 1.0047009910532627,
+    "min_clearance": 0.28636312678143355,
+    "max_speed": 3.000047914669073,
+    "mean_compute_ms": 125.96971308812499,
+    "p95_compute_ms": 337.7961953636259,
+    "max_compute_ms": 339.6824346855283,
+    "mean_solve_ms": 91.62448103436165,
+    "p95_solve_ms": 304.0400941390544,
+    "mean_core_solve_ms": 91.62448103436165,
+    "over_100ms": 18,
+    "steps": 90,
+    "statuses": {
+      "optimized": 70,
+      "reused_verified": 20
+    },
+    "failures": {
+      "rollout rejected / Solve_Succeeded": 2,
+      "solver rejected / Maximum_CpuTime_Exceeded": 15,
+      "solver rejected / Infeasible_Problem_Detected": 3
+    }
+  },
+  {
+    "case": "tight_obstacles_+0.00",
+    "solver": "ipopt",
+    "track": "tight",
+    "obstacles": true,
+    "offset": 0.0,
+    "reason": "stalled",
+    "gates_passed": 0,
+    "total_gates": 12,
+    "time_s": 3.0,
+    "progress": 0.0,
+    "min_clearance": 0.5393633163680944,
+    "max_speed": 0.0,
+    "mean_compute_ms": 131.89072894553343,
+    "p95_compute_ms": 134.3816505279392,
+    "max_compute_ms": 136.00199483335018,
+    "mean_solve_ms": 105.58878534163038,
+    "p95_solve_ms": 107.84111637622118,
+    "mean_core_solve_ms": 105.58878534163038,
+    "over_100ms": 30,
+    "steps": 30,
+    "statuses": {
+      "brake_verified": 30
+    },
+    "failures": {
+      "rollout rejected / Solve_Succeeded": 30
+    }
+  },
+  {
+    "case": "winding_clear_+0.00",
+    "solver": "ipopt",
+    "track": "winding",
+    "obstacles": false,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 13.4,
+    "progress": 1.000998418657257,
+    "min_clearance": 0.30064465003912494,
+    "max_speed": 3.0001262186626145,
+    "mean_compute_ms": 94.97435036490657,
+    "p95_compute_ms": 175.6816944573071,
+    "max_compute_ms": 342.8177507594228,
+    "mean_solve_ms": 58.450472297897534,
+    "p95_solve_ms": 138.79213626496457,
+    "mean_core_solve_ms": 58.450472297897534,
+    "over_100ms": 17,
+    "steps": 134,
+    "statuses": {
+      "optimized": 123,
+      "reused_verified": 11
+    },
+    "failures": {
+      "rollout rejected / Solve_Succeeded": 2,
+      "solver rejected / Maximum_CpuTime_Exceeded": 6,
+      "solver rejected / Infeasible_Problem_Detected": 3
+    }
+  },
+  {
+    "case": "winding_obstacles_+0.00",
+    "solver": "ipopt",
+    "track": "winding",
+    "obstacles": true,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 14.8,
+    "progress": 1.0029952559717707,
+    "min_clearance": 0.1497615444118568,
+    "max_speed": 3.000000298078899,
+    "mean_compute_ms": 107.85451079592914,
+    "p95_compute_ms": 339.10397170111537,
+    "max_compute_ms": 345.0251091271639,
+    "mean_solve_ms": 71.51674923512178,
+    "p95_solve_ms": 304.8567259684205,
+    "mean_core_solve_ms": 71.51674923512178,
+    "over_100ms": 30,
+    "steps": 148,
+    "statuses": {
+      "optimized": 121,
+      "reused_verified": 27
+    },
+    "failures": {
+      "solver rejected / Maximum_CpuTime_Exceeded": 14,
+      "rollout rejected / Solve_Succeeded": 9,
+      "no corridor: insufficient observed space / not_run": 3,
+      "solver rejected / Infeasible_Problem_Detected": 1
+    }
+  }
+]

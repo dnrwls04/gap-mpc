@@ -1,0 +1,31 @@
+{
+  "case": "winding_clear_+0.00",
+  "solver": "ipopt",
+  "track": "winding",
+  "obstacles": false,
+  "offset": 0.0,
+  "reason": "lap_complete",
+  "gates_passed": 12,
+  "total_gates": 12,
+  "time_s": 13.4,
+  "progress": 1.000998418657257,
+  "min_clearance": 0.30064465003912494,
+  "max_speed": 3.0001262186626145,
+  "mean_compute_ms": 94.97435036490657,
+  "p95_compute_ms": 175.6816944573071,
+  "max_compute_ms": 342.8177507594228,
+  "mean_solve_ms": 58.450472297897534,
+  "p95_solve_ms": 138.79213626496457,
+  "mean_core_solve_ms": 58.450472297897534,
+  "over_100ms": 17,
+  "steps": 134,
+  "statuses": {
+    "optimized": 123,
+    "reused_verified": 11
+  },
+  "failures": {
+    "rollout rejected / Solve_Succeeded": 2,
+    "solver rejected / Maximum_CpuTime_Exceeded": 6,
+    "solver rejected / Infeasible_Problem_Detected": 3
+  }
+}

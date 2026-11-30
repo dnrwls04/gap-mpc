@@ -1,0 +1,30 @@
+{
+  "case": "oval_clear_+0.00",
+  "solver": "acados",
+  "track": "oval",
+  "obstacles": false,
+  "offset": 0.0,
+  "reason": "lap_complete",
+  "gates_passed": 12,
+  "total_gates": 12,
+  "time_s": 11.8,
+  "progress": 1.0073858351313845,
+  "min_clearance": 0.3511428594320543,
+  "max_speed": 2.9999756719743074,
+  "mean_compute_ms": 48.68432013633645,
+  "p95_compute_ms": 56.48794900625944,
+  "max_compute_ms": 57.55293555557728,
+  "mean_solve_ms": 13.855652978359643,
+  "p95_solve_ms": 20.02172488719225,
+  "mean_core_solve_ms": 13.39437288135593,
+  "over_100ms": 0,
+  "steps": 118,
+  "statuses": {
+    "optimized": 107,
+    "reused_verified": 11
+  },
+  "failures": {
+    "rollout rejected / ACADOS_0": 1,
+    "solver rejected / ACADOS_2": 10
+  }
+}

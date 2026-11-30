@@ -1,0 +1,31 @@
+{
+  "case": "tight_clear_+0.00",
+  "solver": "ipopt",
+  "track": "tight",
+  "obstacles": false,
+  "offset": 0.0,
+  "reason": "lap_complete",
+  "gates_passed": 12,
+  "total_gates": 12,
+  "time_s": 9.0,
+  "progress": 1.0047009910532627,
+  "min_clearance": 0.28636312678143355,
+  "max_speed": 3.000047914669073,
+  "mean_compute_ms": 125.96971308812499,
+  "p95_compute_ms": 337.7961953636259,
+  "max_compute_ms": 339.6824346855283,
+  "mean_solve_ms": 91.62448103436165,
+  "p95_solve_ms": 304.0400941390544,
+  "mean_core_solve_ms": 91.62448103436165,
+  "over_100ms": 18,
+  "steps": 90,
+  "statuses": {
+    "optimized": 70,
+    "reused_verified": 20
+  },
+  "failures": {
+    "rollout rejected / Solve_Succeeded": 2,
+    "solver rejected / Maximum_CpuTime_Exceeded": 15,
+    "solver rejected / Infeasible_Problem_Detected": 3
+  }
+}

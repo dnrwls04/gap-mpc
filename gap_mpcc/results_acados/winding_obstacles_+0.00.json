@@ -1,0 +1,31 @@
+{
+  "case": "winding_obstacles_+0.00",
+  "solver": "acados",
+  "track": "winding",
+  "obstacles": true,
+  "offset": 0.0,
+  "reason": "lap_complete",
+  "gates_passed": 12,
+  "total_gates": 12,
+  "time_s": 15.0,
+  "progress": 1.0049920932862848,
+  "min_clearance": 0.1628030670861645,
+  "max_speed": 2.9999570883509215,
+  "mean_compute_ms": 47.601289649804436,
+  "p95_compute_ms": 57.4399852193892,
+  "max_compute_ms": 63.2650637999177,
+  "mean_solve_ms": 11.375585130105415,
+  "p95_solve_ms": 20.85766973905265,
+  "mean_core_solve_ms": 10.910559999999998,
+  "over_100ms": 0,
+  "steps": 150,
+  "statuses": {
+    "optimized": 115,
+    "reused_verified": 35
+  },
+  "failures": {
+    "solver rejected / ACADOS_2": 24,
+    "rollout rejected / ACADOS_0": 8,
+    "solver rejected / ACADOS_4": 3
+  }
+}

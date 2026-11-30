@@ -1,0 +1,183 @@
+[
+  {
+    "case": "oval_clear_+0.00",
+    "solver": "acados",
+    "track": "oval",
+    "obstacles": false,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 11.8,
+    "progress": 1.0073858351313845,
+    "min_clearance": 0.3511428594320543,
+    "max_speed": 2.9999756719743074,
+    "mean_compute_ms": 37.26709271796932,
+    "p95_compute_ms": 43.46510921604931,
+    "max_compute_ms": 47.09908179938793,
+    "mean_solve_ms": 14.095058317406703,
+    "p95_solve_ms": 20.23874493315816,
+    "mean_core_solve_ms": 13.612711864406782,
+    "over_100ms": 0,
+    "steps": 118,
+    "statuses": {
+      "optimized": 107,
+      "reused_verified": 11
+    },
+    "failures": {
+      "rollout rejected / ACADOS_0": 1,
+      "solver rejected / ACADOS_2": 10
+    }
+  },
+  {
+    "case": "oval_obstacles_+0.00",
+    "solver": "acados",
+    "track": "oval",
+    "obstacles": true,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 12.4,
+    "progress": 1.0005681411639527,
+    "min_clearance": 0.15022259147389688,
+    "max_speed": 3.000047921768299,
+    "mean_compute_ms": 34.57604531919764,
+    "p95_compute_ms": 45.358554041013114,
+    "max_compute_ms": 47.41396848112345,
+    "mean_solve_ms": 11.503160127528734,
+    "p95_solve_ms": 21.921790763735768,
+    "mean_core_solve_ms": 11.022024193548386,
+    "over_100ms": 0,
+    "steps": 124,
+    "statuses": {
+      "optimized": 104,
+      "reused_verified": 19,
+      "brake_verified": 1
+    },
+    "failures": {
+      "solver rejected / ACADOS_2": 12,
+      "solver rejected / ACADOS_4": 5,
+      "rollout rejected / ACADOS_0": 3
+    }
+  },
+  {
+    "case": "tight_clear_+0.00",
+    "solver": "acados",
+    "track": "tight",
+    "obstacles": false,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 9.0,
+    "progress": 1.0015669970177543,
+    "min_clearance": 0.28597052614802704,
+    "max_speed": 2.99997920283651,
+    "mean_compute_ms": 34.169055842277075,
+    "p95_compute_ms": 44.40055079758167,
+    "max_compute_ms": 47.32441995292902,
+    "mean_solve_ms": 12.045282725658682,
+    "p95_solve_ms": 22.858360642567277,
+    "mean_core_solve_ms": 11.563766666666668,
+    "over_100ms": 0,
+    "steps": 90,
+    "statuses": {
+      "optimized": 80,
+      "reused_verified": 10
+    },
+    "failures": {
+      "rollout rejected / ACADOS_0": 2,
+      "solver rejected / ACADOS_2": 8
+    }
+  },
+  {
+    "case": "tight_obstacles_+0.00",
+    "solver": "acados",
+    "track": "tight",
+    "obstacles": true,
+    "offset": 0.0,
+    "reason": "stalled",
+    "gates_passed": 0,
+    "total_gates": 12,
+    "time_s": 3.0,
+    "progress": 0.0,
+    "min_clearance": 0.5393633163680944,
+    "max_speed": 0.0,
+    "mean_compute_ms": 36.776186277469,
+    "p95_compute_ms": 41.28477689810097,
+    "max_compute_ms": 43.83040592074394,
+    "mean_solve_ms": 17.15061388288935,
+    "p95_solve_ms": 21.75824586302042,
+    "mean_core_solve_ms": 16.666366666666665,
+    "over_100ms": 0,
+    "steps": 30,
+    "statuses": {
+      "brake_verified": 30
+    },
+    "failures": {
+      "rollout rejected / ACADOS_0": 30
+    }
+  },
+  {
+    "case": "winding_clear_+0.00",
+    "solver": "acados",
+    "track": "winding",
+    "obstacles": false,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 13.5,
+    "progress": 1.0084865585866842,
+    "min_clearance": 0.3446803169300476,
+    "max_speed": 3.000044607442565,
+    "mean_compute_ms": 37.13908453506452,
+    "p95_compute_ms": 44.974739383906126,
+    "max_compute_ms": 49.51170273125172,
+    "mean_solve_ms": 13.640589480874715,
+    "p95_solve_ms": 20.64465470612049,
+    "mean_core_solve_ms": 13.069207407407408,
+    "over_100ms": 0,
+    "steps": 135,
+    "statuses": {
+      "optimized": 107,
+      "reused_verified": 28
+    },
+    "failures": {
+      "rollout rejected / ACADOS_0": 2,
+      "solver rejected / ACADOS_2": 26
+    }
+  },
+  {
+    "case": "winding_obstacles_+0.00",
+    "solver": "acados",
+    "track": "winding",
+    "obstacles": true,
+    "offset": 0.0,
+    "reason": "lap_complete",
+    "gates_passed": 12,
+    "total_gates": 12,
+    "time_s": 15.0,
+    "progress": 1.0049920932862848,
+    "min_clearance": 0.1628030670861645,
+    "max_speed": 2.9999570883509215,
+    "mean_compute_ms": 34.973286694536604,
+    "p95_compute_ms": 44.826305098831654,
+    "max_compute_ms": 49.00610074400902,
+    "mean_solve_ms": 11.462878255794445,
+    "p95_solve_ms": 20.953617198392745,
+    "mean_core_solve_ms": 10.982280000000001,
+    "over_100ms": 0,
+    "steps": 150,
+    "statuses": {
+      "optimized": 115,
+      "reused_verified": 35
+    },
+    "failures": {
+      "solver rejected / ACADOS_2": 24,
+      "rollout rejected / ACADOS_0": 8,
+      "solver rejected / ACADOS_4": 3
+    }
+  }
+]

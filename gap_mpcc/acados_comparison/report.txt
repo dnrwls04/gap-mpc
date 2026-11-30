@@ -1,0 +1,51 @@
+Gap MPCC acados 이식 비교 — 2026-11-20
+
+기본 백엔드: acados SQP + PARTIAL_CONDENSING_HPIPM. Sparse GP 없음.
+동일 차량/통로/목적함수/제약/검증/실패 대응, 동일 6조건을 순차 실행.
+테스트 16개 통과. 원본 문제와 수치적 동일성, 생성 C 비용 배율 검사 포함.
+소스/설정 해시 일치 확인. 각 조건 1회인 개발 실험.
+
+{
+  "ipopt": {
+    "completed": 5,
+    "collisions": 0,
+    "stalled": 1,
+    "control_calls": 644,
+    "mean_compute_ms": 110.88590846275505,
+    "p95_compute_ms": 338.6404092423618,
+    "max_compute_ms": 345.0251091271639,
+    "over_100ms": 142,
+    "mean_solve_ms": 75.48062141510363,
+    "p95_solve_ms": 304.0758263319731,
+    "mean_core_solve_ms": 75.48062141510363
+  },
+  "acados": {
+    "completed": 5,
+    "collisions": 0,
+    "stalled": 1,
+    "control_calls": 647,
+    "mean_compute_ms": 48.123865022714114,
+    "p95_compute_ms": 57.248686719685786,
+    "max_compute_ms": 63.2650637999177,
+    "over_100ms": 0,
+    "mean_solve_ms": 12.71078632813425,
+    "p95_solve_ms": 20.92721238732338,
+    "mean_core_solve_ms": 12.21549459041731
+  }
+}
+
+맵별 결과 (IPOPT / acados)
+oval_clear_+0.00: lap_complete 11.8s / lap_complete 11.8s
+oval_obstacles_+0.00: lap_complete 12.4s / lap_complete 12.4s
+tight_clear_+0.00: lap_complete 9.0s / lap_complete 9.0s
+tight_obstacles_+0.00: stalled 3.0s / stalled 3.0s
+winding_clear_+0.00: lap_complete 13.4s / lap_complete 13.5s
+winding_obstacles_+0.00: lap_complete 14.8s / lap_complete 15.0s
+
+측정 정의
+- mean_compute_ms: 스캔 격자 생성, 파라미터 전송, 풀이, 결과 수집, 독립 검증 전체.
+- mean_solve_ms: 솔버 호출 포함; acados C 내부 시간은 mean_core_solve_ms에 별도 기록.
+- 컴파일/합성 LiDAR 생성은 제외. 계산 중 플랜트 이동 지연은 시뮬레이션에 미반영.
+- 두 방식 모두 비선형 솔버 실패가 존재하며 재검증된 이전 계획/제동으로 처리.
+- RTI 1회 cold-start 진단은 잔차 검사를 통과하지 못해 정체. SQP 기본값 유지.
+- 좁은 트랙 장애물 조건 정체는 미해결. 동적 장애물, 실차/NUC 및 모델 오차는 미검증.

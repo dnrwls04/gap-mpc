@@ -1,0 +1,32 @@
+{
+  "case": "winding_obstacles_+0.00",
+  "solver": "ipopt",
+  "track": "winding",
+  "obstacles": true,
+  "offset": 0.0,
+  "reason": "lap_complete",
+  "gates_passed": 12,
+  "total_gates": 12,
+  "time_s": 14.8,
+  "progress": 1.0029952559717707,
+  "min_clearance": 0.1497615444118568,
+  "max_speed": 3.000000298078899,
+  "mean_compute_ms": 107.85451079592914,
+  "p95_compute_ms": 339.10397170111537,
+  "max_compute_ms": 345.0251091271639,
+  "mean_solve_ms": 71.51674923512178,
+  "p95_solve_ms": 304.8567259684205,
+  "mean_core_solve_ms": 71.51674923512178,
+  "over_100ms": 30,
+  "steps": 148,
+  "statuses": {
+    "optimized": 121,
+    "reused_verified": 27
+  },
+  "failures": {
+    "solver rejected / Maximum_CpuTime_Exceeded": 14,
+    "rollout rejected / Solve_Succeeded": 9,
+    "no corridor: insufficient observed space / not_run": 3,
+    "solver rejected / Infeasible_Problem_Detected": 1
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "metrics": {
+    "before": {
+      "completed": 5,
+      "collisions": 0,
+      "stalled": 1,
+      "calls": 647,
+      "mean_ms": 46.85803230886435,
+      "p95_ms": 55.920343566685915,
+      "max_ms": 63.61988093703985,
+      "mean_solver_ms": 12.659208371175865,
+      "over_100ms": 0
+    },
+    "after": {
+      "completed": 5,
+      "collisions": 0,
+      "stalled": 1,
+      "calls": 647,
+      "mean_ms": 35.7391291975952,
+      "p95_ms": 44.7628527879715,
+      "max_ms": 49.51170273125172,
+      "mean_solver_ms": 12.7497896713304,
+      "over_100ms": 0
+    }
+  },
+  "cases": [
+    {
+      "case": "oval_clear_+0.00",
+      "outcome": "lap_complete",
+      "time_s": 11.8,
+      "max_state_control_diff": 0.0
+    },
+    {
+      "case": "oval_obstacles_+0.00",
+      "outcome": "lap_complete",
+      "time_s": 12.4,
+      "max_state_control_diff": 0.0
+    },
+    {
+      "case": "tight_clear_+0.00",
+      "outcome": "lap_complete",
+      "time_s": 9.0,
+      "max_state_control_diff": 0.0
+    },
+    {
+      "case": "tight_obstacles_+0.00",
+      "outcome": "stalled",
+      "time_s": 3.0,
+      "max_state_control_diff": 0.0
+    },
+    {
+      "case": "winding_clear_+0.00",
+      "outcome": "lap_complete",
+      "time_s": 13.5,
+      "max_state_control_diff": 0.0
+    },
+    {
+      "case": "winding_obstacles_+0.00",
+      "outcome": "lap_complete",
+      "time_s": 15.0,
+      "max_state_control_diff": 0.0
+    }
+  ],
+  "mean_reduction_percent": 23.72891596893996
+}
