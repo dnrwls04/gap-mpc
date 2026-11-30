@@ -37,6 +37,8 @@ class AcadosAdapter:
         self.acados_commit=(source/'lib'/'git_commit_hash').read_text().strip()
         signature=json.dumps(asdict(c),sort_keys=True).encode()+controller.track.s.tobytes()+controller.track.spline.c.tobytes()+controller.mode.encode()
         signature+=Path(__file__).read_bytes()+Path(__file__).with_name('mpcc_controller.py').read_bytes()
+        signature+=Path(__file__).with_name('global_reference.py').read_bytes()
+        signature+=Path(__file__).with_name('footprint.py').read_bytes()
         signature+=self.acados_commit.encode()+ca.__version__.encode()+str(source.resolve()).encode()
         key=hashlib.sha256(signature).hexdigest()[:16]
         root=controller.build_root/key;root.mkdir(parents=True,exist_ok=True)

@@ -46,7 +46,7 @@ def test_shared_refactor_preserves_original_ipopt_problem():
     original=importlib.util.module_from_spec(spec)
     import sys
     sys.modules[spec.name]=original;spec.loader.exec_module(original)
-    t=track();old=original.MPCC(t);new=MPCC(t);c=new.cfg
+    t=track();old=original.MPCC(t);new=MPCC(t,Config(global_reference=False));c=new.cfg
     rng=np.random.default_rng(2)
     xx=np.tile(np.array([7.,0.,np.pi/2,1.,.01,.2,.04,.1,0.]),(c.steps+1,1))
     xx+=rng.normal(0,.01,xx.shape);uu=rng.normal(0,.1,(c.steps,3))

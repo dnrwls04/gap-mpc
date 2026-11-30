@@ -8,10 +8,13 @@ import time
 import casadi as ca
 import numpy as np
 from scipy.interpolate import CubicSpline
+from global_reference import GlobalReference
+import footprint
 
 
 @dataclass(frozen=True)
 class Config:
+    global_reference: bool = True
     dt: float = .1
     steps: int = 20
     mass: float = 3.47
@@ -28,6 +31,11 @@ class Config:
     steer_rate: float = 1.5
     jerk_max: float = 12.
     lateral_max: float = 6.
+    footprint: str = 'circle'  # Set 'box' after supplying measured dimensions.
+    body_front: float | None = None  # COM to front tire envelope.
+    body_rear: float | None = None
+    body_width: float | None = None
+    body_sample_step: float = .08
     body_radius: float = .32  # Circumscribing circle, not axle point.
     margin: float = .04
     grid_step: float = .15
@@ -94,18 +102,25 @@ def integrate(x,u,dt,c):
     return x
 
 
-def make_corridor(track,field,s0,lateral,c):
+def make_corridor(track,field,s0,lateral,c,reference=None):
     """Connected lateral gap chain. Returns fixed-length arrays for the NLP.
 
 Inflated scan samples form cross-track gaps; DP selects a chain of overlapping
 intervals. This is not angular vanilla FTG and does not guarantee reachability.
 """
-    grid=s0-.15+np.arange(c.corridor_nodes)*c.grid_step
-    width=track.width-c.body_radius-c.margin
+    grid=s0-c.grid_step+np.arange(c.corridor_nodes)*c.grid_step
+    lateral_radius=(c.body_width/2 if c.footprint=='box' and c.body_width is not None else c.body_radius)
+    width=track.width-lateral_radius-c.margin
     offsets=np.arange(-width,width+.001,.035)
     if len(offsets)<3:raise ValueError('no corridor: track too narrow')
     points=track.point(grid)[:,None,:]+track.normal(grid)[:,None,:]*offsets[None,:,None]
-    free=field.clearance(points)>c.body_radius+c.margin+.04
+    if c.footprint=='box':
+        poses=np.zeros((*points.shape[:-1],9));poses[...,:2]=points
+        normal=track.normal(grid)
+        poses[...,2]=np.arctan2(-normal[:,0],normal[:,1])[:,None]
+        free=footprint.clearance(poses,field,c)>c.margin+.04
+    else:
+        free=field.clearance(points)>c.body_radius+c.margin+.04
     choices=[]
     for row in free:
         edges=np.diff(np.r_[False,row,False].astype(int))
@@ -118,7 +133,11 @@ intervals. This is not angular vanilla FTG and does not guarantee reachability.
         values=[];links=[]
         for lo,hi in runs:
             mid=(lo+hi)/2
-            own=.12*mid*mid-.1*(hi-lo)
+            target=0. if reference is None else float(reference.lateral(grid[k]))
+            own=.12*(mid-target)**2-.1*(hi-lo)
+            # The station at s0 must contain the actual initial lateral state.
+            if k==1 and not lo<=lateral<=hi:
+                values.append(np.inf);links.append(-1);continue
             if k==0:
                 values.append(own+5*max(lo-lateral,lateral-hi,0)**2);links.append(-1)
             else:
@@ -143,7 +162,11 @@ class MPCC:
     def __init__(self,track,cfg=Config()):
         if cfg.dt<=0 or not np.isclose(cfg.dt/.01,round(cfg.dt/.01)):
             raise ValueError('dt must be a positive multiple of .01 seconds')
+        if cfg.footprint not in ('circle','box'):raise ValueError('unknown footprint')
+        if cfg.footprint=='box':footprint.cover(cfg)
         self.track=track;self.cfg=cfg;self.previous=None;self.backup=None
+        self.global_reference=(GlobalReference(track,cfg.body_radius,cfg.margin)
+                               if cfg.global_reference else None)
         self._build()
 
     def _build(self):
@@ -157,6 +180,9 @@ class MPCC:
         z=ca.MX.sym('s');px=fx(z);py=fy(z)
         tx=ca.jacobian(px,z);ty=ca.jacobian(py,z);norm=ca.sqrt(tx*tx+ty*ty)
         self.ref=ca.Function('ref',[z],[ca.vertcat(px,py,tx/norm,ty/norm)])
+        target_offsets=(self.global_reference.lateral(ss) if self.global_reference is not None
+                        else np.zeros_like(ss))
+        self.target=ca.interpolant('global_lateral','linear',[ss],target_offsets)
         # Gap bounds use progress-indexed interpolants, not horizon-index bounds.
         gg=np.arange(m)*c.grid_step
         self.low=ca.interpolant('lower','linear',[gg],1)
@@ -209,11 +235,23 @@ class MPCC:
         ec=-ref[3]*dx+ref[2]*dy;el=ref[2]*dx+ref[3]*dy
         lower=self.low(x[8]-P[9],P[11:11+m]);upper=self.high(x[8]-P[9],P[11+m:])
         guide_s=ca.fmin(x[8]+.7,P[10])-P[9]
-        guide=.5*(self.low(guide_s,P[11:11+m])+self.high(guide_s,P[11+m:]))
+        guide_lower=self.low(guide_s,P[11:11+m]);guide_upper=self.high(guide_s,P[11+m:])
+        guide=(ca.fmin(guide_upper,ca.fmax(guide_lower,self.target(guide_s+P[9])))
+               if self.global_reference is not None else .5*(guide_lower+guide_upper))
         gap_width=self.high(guide_s,P[11+m:])-self.low(guide_s,P[11:11+m])
         guide_weight=25/(1+ca.exp(20*(gap_width-.5)))
-        cost=3*ec**2+35*el**2+.12*x[7]**2+.1*x[5]**2+guide_weight*(ec-guide)**2
+        cost=3*(ec-self.target(x[8]))**2+35*el**2+.12*x[7]**2+.1*x[5]**2+guide_weight*(ec-guide)**2
         if u is not None:cost+=.015*u[0]**2+.3*u[1]**2-7*u[2]
+        if c.footprint=='box':
+            width=c.body_width if c.body_width is not None else 2*c.body_radius
+            front=c.body_front if c.body_front is not None else c.body_radius
+            rear=c.body_rear if c.body_rear is not None else c.body_radius
+            sine=-ref[3]*ca.cos(x[2])+ref[2]*ca.sin(x[2])
+            cosine=ref[2]*ca.cos(x[2])+ref[3]*ca.sin(x[2])
+            support=.5*(front+rear)*ca.sqrt(sine*sine+1e-8)+.5*width*ca.sqrt(cosine*cosine+1e-8)
+            shift=.5*(front-rear)*sine
+            lower+=ca.fmax(0,support-shift-width/2)
+            upper-=ca.fmax(0,support+shift-width/2)
         h=ca.vertcat(ec-lower,upper-ec,x[8]-P[10],x[3]*x[5],el)
         return cost,h
 
@@ -231,6 +269,20 @@ class MPCC:
                 abs(x[6])<=c.steer_max+tol and -c.brake-tol<=x[7]<=c.accel_max+tol and
                 abs(x[3]*x[5])<=c.lateral_max+.1)
 
+    def geometry(self,x,field):
+        x=np.asarray(x);c=self.cfg
+        if c.footprint=='box':
+            points,radius=footprint.world_points(x,c)
+            clear=np.min(field.clearance(points),axis=-1)-radius
+            progress=np.broadcast_to(x[...,8,None],points.shape[:-1])
+            projected=self.track.project(points,progress)
+            distance=np.max(np.linalg.norm(points-self.track.point(projected),axis=-1),axis=-1)+radius
+        else:
+            clear=field.clearance(x[...,:2])-c.body_radius
+            projected=self.track.project(x[...,:2],x[...,8])
+            distance=np.linalg.norm(x[...,:2]-self.track.point(projected),axis=-1)+c.body_radius
+        return clear,distance
+
     def validate(self,x,controls,field):
         """Batch the checks within each control interval, retaining 10ms samples."""
         c=self.cfg;x=np.array(x,float);trace=[x.copy()]
@@ -241,9 +293,9 @@ class MPCC:
             np.any(np.abs(controls[:,1])>c.steer_rate+.002) or
             np.any(controls[:,2]<-.002) or np.any(controls[:,2]>c.speed_max+1.002)):
             return False,np.asarray(trace),-np.inf
-        minimum=float(field.clearance(x[:2]))-c.body_radius
-        initial_s=self.track.project(x[:2],x[8])
-        if (minimum<c.margin or np.linalg.norm(x[:2]-self.track.point(initial_s))+c.body_radius+c.margin>self.track.width):
+        minimum,distance=self.geometry(x,field)
+        minimum=float(minimum)
+        if (not np.isfinite(minimum) or minimum<c.margin or distance+c.margin>self.track.width):
             return False,np.asarray(trace),minimum
         for k in range(len(controls)+30):
             braking=k>=len(controls)
@@ -254,16 +306,14 @@ class MPCC:
             # early-exit semantics, without passing NaNs to geometry queries.
             if not np.isfinite(block).all():
                 return self.validate_scalar(trace[0],controls,field)
-            clearance=np.asarray(field.clearance(block[:,:2]))-c.body_radius
-            s=self.track.project(block[:,:2],block[:,8])
-            distance=np.linalg.norm(block[:,:2]-self.track.point(s),axis=-1)
+            clearance,distance=self.geometry(block,field)
             tol=.002
             valid=((block[:,3]>=-tol)&(block[:,3]<=c.speed_max+tol)&
                    (np.abs(block[:,4])<=2+tol)&(np.abs(block[:,5])<=5+tol)&
                    (np.abs(block[:,6])<=c.steer_max+tol)&
                    (block[:,7]>=-c.brake-tol)&(block[:,7]<=c.accel_max+tol)&
                    (np.abs(block[:,3]*block[:,5])<=c.lateral_max+.1)&
-                   (clearance>=c.margin)&(distance+c.body_radius+c.margin<=self.track.width))
+                   (np.isfinite(clearance))&(clearance>=c.margin)&(distance+c.margin<=self.track.width))
             reverse=(raw_velocity<-.02) if not braking else np.zeros(len(block),bool)
             failed=np.flatnonzero(~valid|reverse)
             if len(failed):
@@ -289,9 +339,9 @@ class MPCC:
             np.any(np.abs(controls[:,1])>c.steer_rate+.002) or
             np.any(controls[:,2]<-.002) or np.any(controls[:,2]>c.speed_max+1.002)):
             return False,np.asarray(trace),-np.inf
-        minimum=float(field.clearance(x[:2]))-c.body_radius
-        initial_s=self.track.project(x[:2],x[8])
-        if (minimum<c.margin or np.linalg.norm(x[:2]-self.track.point(initial_s))+c.body_radius+c.margin>self.track.width):
+        minimum,distance=self.geometry(x,field)
+        minimum=float(minimum)
+        if (not np.isfinite(minimum) or minimum<c.margin or distance+c.margin>self.track.width):
             return False,np.asarray(trace),minimum
         # Check trajectory plus up to 3 seconds braking. Clamp vx only after stop.
         for k in range(len(controls)+30):
@@ -302,12 +352,15 @@ class MPCC:
                 if x[3]<0:
                     if not braking and x[3]<-.02:return False,np.asarray(trace),minimum
                     x[3]=0;x[7]=0
-                clearance=float(field.clearance(x[:2]))-c.body_radius
+                if not np.isfinite(x).all():return False,np.asarray(trace),-np.inf
+                clearance,e=self.geometry(x,field)
+                clearance=float(clearance)
+                if not np.isfinite(clearance):return False,np.asarray(trace),-np.inf
                 minimum=min(minimum,clearance)
                 # Include track bound independently of scan geometry.
-                s=self.track.project(x[:2],x[8]);e=np.linalg.norm(x[:2]-self.track.point(s))
+
                 if (not self.state_valid(x) or clearance<c.margin or
-                    e+c.body_radius+c.margin>self.track.width or
+                    e+c.margin>self.track.width or
                     abs(x[3]*x[5])>c.lateral_max+.1):
                     return False,np.asarray(trace),minimum
             trace.append(x.copy())
@@ -322,7 +375,7 @@ class MPCC:
         e=float(np.dot(x[:2]-self.track.point(s0),self.track.normal(s0)))
         solver_status='not_run';corridor=None
         try:
-            grid,lo,hi=make_corridor(self.track,field,s0,e,c);end=grid[-1]-.02
+            grid,lo,hi=make_corridor(self.track,field,s0,e,c,self.global_reference);end=grid[-1]-.02
             corridor=np.c_[grid,lo,hi]
             pad=c.corridor_nodes-len(grid)
             P=np.r_[x,grid[0],end,np.pad(lo,(0,pad),mode='edge'),np.pad(hi,(0,pad),mode='edge')]
@@ -331,7 +384,8 @@ class MPCC:
             else:
                 ss=np.minimum(s0+np.arange(c.steps+1)*c.dt*max(x[3],1.),end)
                 pos=self.track.point(ss);normal=self.track.normal(ss)
-                mid=np.interp(ss,grid,(lo+hi)/2);pos+=normal*mid[:,None]
+                target=(self.global_reference.lateral(ss) if self.global_reference is not None else np.zeros_like(ss))
+                mid=np.clip(target,np.interp(ss,grid,lo),np.interp(ss,grid,hi));pos+=normal*mid[:,None]
                 xx=np.zeros((c.steps+1,9));xx[:,:2]=pos;xx[:,2]=np.unwrap(np.arctan2(-normal[:,0],normal[:,1]))
                 xx[:,2]+=2*np.pi*round((x[2]-xx[0,2])/(2*np.pi))
                 xx[:,3]=max(x[3],1.);xx[:,8]=ss;xx[0]=x
@@ -345,6 +399,8 @@ class MPCC:
             self.last_core_solve_ms=self.solver.stats().get('solve_ms',self.last_solve_ms)
             solver_status=self.solver.stats()['return_status'];w=np.array(sol['x']).ravel()
             gg=np.array(self.constraint(w,P)).ravel()
+            if not np.isfinite(w).all() or not np.isfinite(gg).all():
+                raise ValueError('nonfinite solver result')
             violation=max(np.max(self.lbg-gg),np.max(gg-self.ubg),np.max(self.lbx-w),np.max(w-self.ubx))
             if not self.solver.stats()['success'] or not np.isfinite(w).all() or violation>2e-3:
                 raise ValueError('solver rejected')

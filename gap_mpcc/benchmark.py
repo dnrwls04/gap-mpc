@@ -10,6 +10,7 @@ import platform
 import time
 import numpy as np
 from mpcc_controller import Config, Track, MPCC
+from vehicle_profile import measured_config, MEASUREMENTS, ASSUMPTIONS
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT.parent/'gate_mppi'))
@@ -21,8 +22,8 @@ class ScanField(BaseScanField):
     resolution=.03
 
 
-def run(name,obstacles,offset,out,max_seconds=60,solver="acados"):
-    world=World(name,obstacles);cfg=Config();track=Track(world.center[::6],world.width)
+def run(name,obstacles,offset,out,max_seconds=60,solver="acados",cfg=None):
+    world=World(name,obstacles);cfg=measured_config() if cfg is None else cfg;track=Track(world.center[::6],world.width)
     if solver=='ipopt':ctl=MPCC(track,cfg)
     else:
         from acados_controller import AcadosMPCC
@@ -47,7 +48,7 @@ def run(name,obstacles,offset,out,max_seconds=60,solver="acados"):
             state=np.array(ctl.fine(state,u)).ravel()
             if state[3]<0:state[3]=0;state[7]=0
             # Independent ground-truth circumscribed body check at 10 ms.
-            clear=float(world.clearance(state[:2]))-cfg.body_radius
+            clear=float(ctl.geometry(state,world)[0])
             min_clear=min(min_clear,clear)
             if clear<=0:reason='collision';break
         state[8]=track.project(state[:2],state[8])
@@ -58,7 +59,7 @@ def run(name,obstacles,offset,out,max_seconds=60,solver="acados"):
         stopped=stopped+1 if state[3]<.04 else 0
         if stopped>=30:reason='stalled';break
     rows=np.asarray(rows);key=f'{name}_{"obstacles" if obstacles else "clear"}_{offset:+.2f}'
-    record=dict(case=key,solver=solver,track=name,obstacles=obstacles,offset=offset,reason=reason,
+    record=dict(case=key,solver=solver,config=asdict(cfg),track=name,obstacles=obstacles,offset=offset,reason=reason,
         gates_passed=gate,total_gates=len(world.gates),time_s=float(rows[-1,0]),progress=float(state[8]/track.length),min_clearance=float(min_clear),
         max_speed=float(rows[:,4].max()),mean_compute_ms=float(rows[:,13].mean()),
         p95_compute_ms=float(np.percentile(rows[:,13],95)),max_compute_ms=float(rows[:,13].max()),
@@ -98,8 +99,10 @@ if __name__=='__main__':
     ap.add_argument('--offsets',nargs='+',type=float,default=[0.]);ap.add_argument('--output',type=Path,default=None)
     ap.add_argument('--max-seconds',type=float,default=60.);ap.add_argument('--plot-only',action='store_true')
     ap.add_argument('--solver',choices=['acados','ipopt','rti'],default='acados')
+    ap.add_argument('--vehicle',choices=['prototype','measured'],default='measured')
     args=ap.parse_args()
-    if args.output is None:args.output=ROOT/('results_'+args.solver)
+    cfg=measured_config() if args.vehicle=='measured' else Config()
+    if args.output is None:args.output=ROOT/'runs'/(args.solver+'_'+args.vehicle)
     if not args.plot_only:
         args.output.mkdir(parents=True,exist_ok=True)
         sources=list(ROOT.glob('*.py'))+[ROOT.parent/'gate_mppi'/n for n in ['gate_controller.py','simulate.py']]
@@ -108,14 +111,16 @@ if __name__=='__main__':
         for p in sources:
             name=p.name if p.parent==ROOT else 'gate_mppi_'+p.name
             (snapshot/name).write_bytes(p.read_bytes())
-        results=[run(n,o,d,args.output,args.max_seconds,args.solver) for n in args.tracks for o in [False,True] for d in args.offsets]
+        results=[run(n,o,d,args.output,args.max_seconds,args.solver,cfg=cfg) for n in args.tracks for o in [False,True] for d in args.offsets]
         (args.output/'summary.json').write_text(json.dumps(results,indent=2))
         assert all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in source_hashes.items()), 'source changed during benchmark'
-        provenance=dict(solver=args.solver,config=asdict(Config()),source_sha256=source_hashes,python=platform.python_version(),
+        provenance=dict(solver=args.solver,config=asdict(cfg),vehicle=args.vehicle,source_sha256=source_hashes,python=platform.python_version(),
             system=platform.platform(),
             assumptions=['static obstacles','ideal 360deg 720-beam 8m scan','exact pose','synthetic centerline provided',
                          'matched dynamic model with 10ms plant step','offline simulation: solver delay NOT applied to plant',
                          'host timing, not NUC','no controller baseline comparison'])
+        if args.vehicle=='measured':
+            provenance.update(vehicle_measurements=MEASUREMENTS,vehicle_assumptions=ASSUMPTIONS)
         if args.solver!='ipopt':
             import acados_template, casadi
             source=Path(acados_template.__file__).resolve().parents[3]
