@@ -17,6 +17,7 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float64, String
 from ackermann_msgs.msg import AckermannDriveStamped
 from acados_controller import AcadosMPCC
+from release_config import solver_options
 from cached_scan_field import ScanField
 from unicorn_adapter import (stack_profile,load_raceline,rear_to_com,sensor_pose,
                              servo_angle,fresh,interpolate_pose,MapField,ObservedMapField)
@@ -39,18 +40,25 @@ class ShadowNode(Node):
         csv=self.declare_parameter('raceline','').value
         map_yaml=self.declare_parameter('map_yaml','').value
         self.cfg,self.cal=stack_profile(root)
-        self.track,cap=load_raceline(csv);self.cfg=replace(self.cfg,speed_max=min(self.cfg.speed_max,cap))
-        self.map=MapField(map_yaml);self.ctl=AcadosMPCC(self.track,self.cfg)
+        self.track,cap=load_raceline(csv);self.cfg=replace(self.cfg,speed_max=min(self.cfg.speed_max,cap),
+            local_reference=True,complete_bypass=True,accept_feasible_maxiter=True)
+        self.map=MapField(map_yaml)
+        build_root=self.declare_parameter('build_root','').value or None
+        self.ctl=AcadosMPCC(self.track,self.cfg,build_root=build_root,**solver_options())
+        pose_topic=self.declare_parameter('pose_topic','').value or self.cal['pose_topic']
+        scan_topic=self.declare_parameter('scan_topic','/scan').value
+        wheel_topic=self.declare_parameter('wheel_topic','/vesc/odom').value
+        servo_topic=self.declare_parameter('servo_topic','/vesc/sensors/servo_position_command').value
         self.history=deque(maxlen=100);self.pose=None;self.wheel=None;self.servo=None;self.scan=None
         self.progress=None;self.invalid='waiting_for_inputs'
-        self.candidate=self.create_publisher(AckermannDriveStamped,'/gap_mpcc/drive_candidate',1)
-        self.status=self.create_publisher(String,'/gap_mpcc/status',10)
-        self.create_subscription(Odometry,self.cal['pose_topic'],self.pose_cb,qos_profile_sensor_data)
-        self.create_subscription(Odometry,'/vesc/odom',self.wheel_cb,qos_profile_sensor_data)
-        self.create_subscription(Float64,'/vesc/sensors/servo_position_command',self.servo_cb,10)
-        self.create_subscription(LaserScan,'/scan',self.scan_cb,qos_profile_sensor_data)
+        self.candidate=self.create_publisher(AckermannDriveStamped,'drive_candidate',1)
+        self.status=self.create_publisher(String,'status',10)
+        self.create_subscription(Odometry,pose_topic,self.pose_cb,qos_profile_sensor_data)
+        self.create_subscription(Odometry,wheel_topic,self.wheel_cb,qos_profile_sensor_data)
+        self.create_subscription(Float64,servo_topic,self.servo_cb,10)
+        self.create_subscription(LaserScan,scan_topic,self.scan_cb,qos_profile_sensor_data)
         self.create_timer(self.cfg.dt,self.tick)
-        self.get_logger().info('SHADOW ONLY: /gap_mpcc/drive_candidate is not connected to cmd_gate')
+        self.get_logger().info(f'SHADOW ONLY: {self.candidate.topic_name} is not connected to cmd_gate')
 
     def now(self):return self.get_clock().now().nanoseconds*1.e-9
 

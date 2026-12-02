@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Keep flat controller imports private to this executable, not global PYTHONPATH."""
+from pathlib import Path
+import sys
+# Do not resolve the executable symlink: sibling modules live in the install tree.
+sys.path.insert(0, str(Path(__file__).absolute().parent / 'python'))
+from unicorn_shadow_node import main
+if __name__ == '__main__':
+    main()

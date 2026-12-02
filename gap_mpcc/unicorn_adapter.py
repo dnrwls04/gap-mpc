@@ -136,5 +136,8 @@ class MapField:
 class ObservedMapField:
     def __init__(self,scan,map_field,motion_reserve=0.):
         self.scan=scan;self.map=map_field;self.reserve=motion_reserve
+        # Return points only rank/reject hypotheses; clearance still intersects
+        # observed scan and known map, including the scan-motion reserve.
+        self.obstacle_points=getattr(scan,'obstacle_points',None)
     def clearance(self,points):
         return np.minimum(self.scan.clearance(points)-self.reserve,self.map.clearance(points))

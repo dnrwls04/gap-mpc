@@ -48,3 +48,15 @@ def test_actual_stack_contract_when_checkout_available():
     assert c.body_width==pytest.approx(.30);assert c.body_front+c.body_rear==pytest.approx(.535)
     t,v=load_raceline(root/'maps/map_1127_1959/raceline/raceline.csv')
     assert t.length>10 and v>0
+
+
+def test_map_intersection_exposes_returns_without_marking_occluded_space_free():
+    from unicorn_adapter import ObservedMapField
+    class Scan:
+        obstacle_points=np.array([[1.,0.]])
+        def clearance(self,p):return np.array([.3,0.,.8])
+    class Map:
+        def clearance(self,p):return np.array([.5,2.,.1])
+    scan=Scan();field=ObservedMapField(scan,Map(),.02)
+    assert field.obstacle_points is scan.obstacle_points
+    np.testing.assert_allclose(field.clearance(np.zeros((3,2))),[.28,-.02,.1])

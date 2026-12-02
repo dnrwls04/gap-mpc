@@ -78,3 +78,10 @@ bash gap_mpcc/run_acados.sh --tracks tight --max-seconds 30
 `unicorn_shadow_node.py`는 선택적 ROS2 연결 도구이며 ROS2 실차 실행은 검증하지
 않았습니다. shadow 노드는 `/gap_mpcc/drive_candidate`만 발행하며 `/drive`를
 발행하지 않습니다. shadow의 보수적 설정은 실제 액추에이터 연결을 승인하는 설정이 아닙니다.
+
+## ROS2 launch 배치 준비
+
+`gap_mpcc_node` 패키지와 격리된 shadow launch를 준비했습니다. 아직 NUC 배포 및
+ROS2 실행 검증 전입니다. [unicorn_ws 배치 상태와 명령](docs/unicorn_ws.md)을 참고하세요.
+
+로컬/NUC에서 이어서 작업할 때는 [작업 인계 문서](docs/LOCAL_HANDOFF.md)부터 읽으세요.
