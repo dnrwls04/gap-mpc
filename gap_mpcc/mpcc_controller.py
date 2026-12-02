@@ -8,12 +8,15 @@ import time
 import casadi as ca
 import numpy as np
 from scipy.interpolate import CubicSpline
+from scipy.spatial import cKDTree
 from global_reference import GlobalReference
 import footprint
 
 
 @dataclass(frozen=True)
 class Config:
+    local_reference: bool = False
+    complete_bypass: bool = False  # Complete proposal; execution remains observed-only.
     global_reference: bool = True
     dt: float = .1
     steps: int = 20
@@ -36,10 +39,13 @@ class Config:
     body_rear: float | None = None
     body_width: float | None = None
     body_sample_step: float = .08
+    box_support_smoothing: float = 1e-4  # Conservative smooth abs in box support.
     body_radius: float = .32  # Circumscribing circle, not axle point.
     margin: float = .04
     grid_step: float = .15
     corridor_nodes: int = 51
+    corridor_smoothing: float = 0.  # Opt-in conservative C2 envelope radius (m).
+    accept_feasible_maxiter: bool = False  # Opt-in, still requires all nonlinear/rollout checks.
     max_cpu_time: float = .3
     accept_wall_time: float = .5  # Prototype acceptance ceiling, NOT a scheduler.
 
@@ -58,6 +64,9 @@ class Track:
         self.spline=CubicSpline(self.s,p,bc_type='periodic')
         self.samples=np.arange(0,self.length,.02)
         self.xy=self.point(self.samples)
+        self.tree=cKDTree(self.xy)
+        from native_geometry import NativeGeometry,library
+        self.native_geometry=NativeGeometry(self) if library() is not None else None
 
     def point(self,s):return self.spline(np.asarray(s)%self.length)
 
@@ -67,6 +76,27 @@ class Track:
         return np.stack([-d[...,1],d[...,0]],axis=-1)
 
     def project(self,p,previous):
+        """Exact sampled projection, with a fast nearest-neighbor common path.
+
+        Preserve the original +/-3m progress window and first-index tie rule.
+        Ambiguous ties, remote branches and nonfinite inputs use the reference.
+        """
+        p=np.asarray(p,float);previous=np.asarray(previous,float)
+        shape=np.broadcast_shapes(p.shape[:-1],previous.shape)
+        points=np.broadcast_to(p,shape+(2,)).reshape(-1,2)
+        prior=np.broadcast_to(previous,shape).reshape(-1)
+        if not np.isfinite(points).all() or not np.isfinite(prior).all():
+            return self.project_reference(p,previous)
+        distances,indices=self.tree.query(points,k=2)
+        result=self.samples[indices[:,0]]
+        result=result+self.length*np.round((prior-result)/self.length)
+        ambiguous=(np.abs(result-prior)>=3.) | np.isclose(distances[:,0],distances[:,1],rtol=1e-12,atol=1e-12)
+        if np.any(ambiguous):
+            result[ambiguous]=self.project_reference(points[ambiguous],prior[ambiguous])
+        result=result.reshape(shape)
+        return float(result) if result.ndim==0 else result
+
+    def project_reference(self,p,previous):
         # Local unwrapped search avoids jumping to a remote branch of the track.
         previous=np.asarray(previous)[...,None]
         ss=self.samples+self.length*np.round((previous-self.samples)/self.length)
@@ -113,11 +143,14 @@ intervals. This is not angular vanilla FTG and does not guarantee reachability.
     width=track.width-lateral_radius-c.margin
     offsets=np.arange(-width,width+.001,.035)
     if len(offsets)<3:raise ValueError('no corridor: track too narrow')
+    if reference is not None and hasattr(reference,'progress'):
+        grid=grid[grid<=reference.progress[-1]]
     points=track.point(grid)[:,None,:]+track.normal(grid)[:,None,:]*offsets[None,:,None]
     if c.footprint=='box':
         poses=np.zeros((*points.shape[:-1],9));poses[...,:2]=points
         normal=track.normal(grid)
-        poses[...,2]=np.arctan2(-normal[:,0],normal[:,1])[:,None]
+        poses[...,2]=(reference.heading(grid) if c.complete_bypass and reference is not None and hasattr(reference,'heading')
+                      else np.arctan2(-normal[:,0],normal[:,1]))[:,None]
         free=footprint.clearance(poses,field,c)>c.margin+.04
     else:
         free=field.clearance(points)>c.body_radius+c.margin+.04
@@ -135,6 +168,9 @@ intervals. This is not angular vanilla FTG and does not guarantee reachability.
             mid=(lo+hi)/2
             target=0. if reference is None else float(reference.lateral(grid[k]))
             own=.12*(mid-target)**2-.1*(hi-lo)
+            if c.complete_bypass:own+=4*max(lo-target,target-hi,0)**2
+            if not c.complete_bypass and reference is not None and hasattr(reference,'progress') and not lo<=target<=hi:
+                values.append(np.inf);links.append(-1);continue
             # The station at s0 must contain the actual initial lateral state.
             if k==1 and not lo<=lateral<=hi:
                 values.append(np.inf);links.append(-1);continue
@@ -163,8 +199,12 @@ class MPCC:
         if cfg.dt<=0 or not np.isclose(cfg.dt/.01,round(cfg.dt/.01)):
             raise ValueError('dt must be a positive multiple of .01 seconds')
         if cfg.footprint not in ('circle','box'):raise ValueError('unknown footprint')
+        if cfg.complete_bypass and (not cfg.local_reference or cfg.footprint!='box'):
+            raise ValueError('complete_bypass requires local_reference and box footprint')
+        if not np.isfinite(cfg.box_support_smoothing) or cfg.box_support_smoothing<1e-4:
+            raise ValueError('box support smoothing must be finite and at least 1e-4')
         if cfg.footprint=='box':footprint.cover(cfg)
-        self.track=track;self.cfg=cfg;self.previous=None;self.backup=None
+        self.track=track;self.cfg=cfg;self.previous=None;self.backup=None;self.retry_seed=None
         self.global_reference=(GlobalReference(track,cfg.body_radius,cfg.margin)
                                if cfg.global_reference else None)
         self._build()
@@ -187,8 +227,12 @@ class MPCC:
         gg=np.arange(m)*c.grid_step
         self.low=ca.interpolant('lower','linear',[gg],1)
         self.high=ca.interpolant('upper','linear',[gg],1)
+        self.low_bound,self.high_bound=self.low,self.high
+        if c.corridor_smoothing:
+            from smooth_corridor import envelopes
+            self.low_bound,self.high_bound=envelopes(m,c.grid_step,c.corridor_smoothing)
         X=ca.MX.sym('X',9,n+1);U=ca.MX.sym('U',3,n)
-        P=ca.MX.sym('P',9+2+2*m)  # initial state, grid origin/end, lower/upper
+        P=ca.MX.sym('P',9+2+(4 if c.local_reference else 2)*m)  # initial state, grid origin/end, lower/upper
         constraints=[X[:,0]-P[:9]];lb=[0.]*9;ub=[0.]*9;cost=0
         for k in range(n+1):
             x=X[:,k]
@@ -229,31 +273,44 @@ class MPCC:
         self.fine_block=ca.Function('fine_block',[xb,ub],
                                     [ca.horzcat(*states),ca.horzcat(*raw_velocity)])
 
-    def stage_expressions(self,x,P,u=None):
+    def stage_expressions(self,x,P,u=None,with_residuals=False):
         c=self.cfg;m=c.corridor_nodes
         ref=self.ref(x[8]);dx=x[0]-ref[0];dy=x[1]-ref[1]
         ec=-ref[3]*dx+ref[2]*dy;el=ref[2]*dx+ref[3]*dy
-        lower=self.low(x[8]-P[9],P[11:11+m]);upper=self.high(x[8]-P[9],P[11+m:])
-        guide_s=ca.fmin(x[8]+.7,P[10])-P[9]
-        guide_lower=self.low(guide_s,P[11:11+m]);guide_upper=self.high(guide_s,P[11+m:])
-        guide=(ca.fmin(guide_upper,ca.fmax(guide_lower,self.target(guide_s+P[9])))
+        lower=self.low_bound(x[8]-P[9],P[11:11+m]);upper=self.high_bound(x[8]-P[9],P[11+m:11+2*m])
+        guide_s=ca.fmin(x[8],P[10])-P[9]
+        guide_lower=self.low_bound(guide_s,P[11:11+m]);guide_upper=self.high_bound(guide_s,P[11+m:11+2*m])
+        desired=(self.low(x[8]-P[9],P[11+2*m:11+3*m]) if c.local_reference else self.target(x[8]))
+        guide=(ca.fmin(guide_upper,ca.fmax(guide_lower,desired))
                if self.global_reference is not None else .5*(guide_lower+guide_upper))
-        gap_width=self.high(guide_s,P[11+m:])-self.low(guide_s,P[11:11+m])
+        gap_width=self.high_bound(guide_s,P[11+m:11+2*m])-self.low_bound(guide_s,P[11:11+m])
         guide_weight=25/(1+ca.exp(20*(gap_width-.5)))
-        cost=3*(ec-self.target(x[8]))**2+35*el**2+.12*x[7]**2+.1*x[5]**2+guide_weight*(ec-guide)**2
-        if u is not None:cost+=.015*u[0]**2+.3*u[1]**2-7*u[2]
+        tracking_weight=3.
+        cost=tracking_weight*(ec-desired)**2+35*el**2+.12*x[7]**2+.1*x[5]**2+guide_weight*(ec-guide)**2
+        residuals=[np.sqrt(tracking_weight)*(ec-desired),np.sqrt(35)*el,np.sqrt(.12)*x[7],
+                   np.sqrt(.1)*x[5],ca.sqrt(guide_weight)*(ec-guide)] if with_residuals else []
+        if c.local_reference:
+            heading=self.low(x[8]-P[9],P[11+3*m:11+4*m])
+            heading_weight=2.
+            cost+=heading_weight*(1-ca.cos(x[2]-heading))
+            if with_residuals:residuals.append(np.sqrt(2*heading_weight)*ca.sin((x[2]-heading)/2))
+        if u is not None:
+            cost+=.015*u[0]**2+.3*u[1]**2-7*u[2]
+            if with_residuals:residuals.extend([np.sqrt(.015)*u[0],np.sqrt(.3)*u[1]])
         if c.footprint=='box':
             width=c.body_width if c.body_width is not None else 2*c.body_radius
             front=c.body_front if c.body_front is not None else c.body_radius
             rear=c.body_rear if c.body_rear is not None else c.body_radius
             sine=-ref[3]*ca.cos(x[2])+ref[2]*ca.sin(x[2])
             cosine=ref[2]*ca.cos(x[2])+ref[3]*ca.sin(x[2])
-            support=.5*(front+rear)*ca.sqrt(sine*sine+1e-8)+.5*width*ca.sqrt(cosine*cosine+1e-8)
+            support=.5*(front+rear)*ca.sqrt(sine*sine+c.box_support_smoothing**2)+.5*width*ca.sqrt(cosine*cosine+c.box_support_smoothing**2)
             shift=.5*(front-rear)*sine
+            # Retain the conservative yaw-support guard as well as the full
+            # rollout check; the guide heading is not the actual solved heading.
             lower+=ca.fmax(0,support-shift-width/2)
             upper-=ca.fmax(0,support+shift-width/2)
         h=ca.vertcat(ec-lower,upper-ec,x[8]-P[10],x[3]*x[5],el)
-        return cost,h
+        return (cost,h,ca.vertcat(*residuals)) if with_residuals else (cost,h)
 
     def create_solver(self,nlp,opts):
         return ca.nlpsol('mpcc','ipopt',nlp,opts)
@@ -273,6 +330,9 @@ class MPCC:
         x=np.asarray(x);c=self.cfg
         if c.footprint=='box':
             points,radius=footprint.world_points(x,c)
+            native=getattr(self.track,'native_geometry',None)
+            if native is not None and native.supports(field):
+                return native.evaluate(points,x[...,8],radius,field,self.track.project)
             clear=np.min(field.clearance(points),axis=-1)-radius
             progress=np.broadcast_to(x[...,8,None],points.shape[:-1])
             projected=self.track.project(points,progress)
@@ -368,29 +428,53 @@ class MPCC:
         return False,np.asarray(trace),minimum
 
     def plan(self,state,field):
-        start=time.perf_counter();self.last_solve_ms=0.;self.last_core_solve_ms=0.;c=self.cfg;x=np.asarray(state,float).copy()
+        start=time.perf_counter();self.last_violation=None;self.last_planner_feedback={};self.last_solve_ms=0.;self.last_core_solve_ms=0.;c=self.cfg;x=np.asarray(state,float).copy()
         if x.shape!=(9,) or not np.isfinite(x).all():raise ValueError('finite 9-state vector required')
         # Re-anchor virtual progress to physical progress each control call.
         x[8]=self.track.project(x[:2],x[8]);s0=x[8]
         e=float(np.dot(x[:2]-self.track.point(s0),self.track.normal(s0)))
         solver_status='not_run';corridor=None
+        retry=self.retry_seed;self.retry_seed=None;self.last_seed='standard'
         try:
-            grid,lo,hi=make_corridor(self.track,field,s0,e,c,self.global_reference);end=grid[-1]-.02
+            reference=self.global_reference
+            if c.local_reference:
+                from local_reference import plan_reference
+                if c.complete_bypass:
+                    from complete_reference import CompletePlanner
+                    if not hasattr(self,'complete_planner'):self.complete_planner=CompletePlanner()
+                    reference=self.complete_planner.plan(self.track,field,x,c,self.global_reference,self.last_planner_feedback)
+                else:
+                    reference=plan_reference(self.track,field,x,c,self.global_reference,self.last_planner_feedback)
+            grid,lo,hi=make_corridor(self.track,field,s0,e,c,reference);end=grid[-1]-.02
             corridor=np.c_[grid,lo,hi]
             pad=c.corridor_nodes-len(grid)
             P=np.r_[x,grid[0],end,np.pad(lo,(0,pad),mode='edge'),np.pad(hi,(0,pad),mode='edge')]
+            if c.local_reference:
+                P=np.r_[P,np.pad(reference.lateral(grid),(0,pad),mode='edge'),np.pad(reference.heading(grid),(0,pad),mode='edge')]
             if self.previous is not None:
                 xx,uu=self.previous;xx=np.vstack([x,xx[2:],xx[-1]]);uu=np.vstack([uu[1:],uu[-1]])
+            elif np.max(np.abs(x[3:6]))<1e-8 and abs(x[7])<1e-8:
+                # At rest a stationary seed satisfies the vehicle dynamics and
+                # terminal stop; the old 1 m/s seed jumped into a distant gap.
+                xx=np.tile(x,(c.steps+1,1));uu=np.zeros((c.steps,3))
             else:
                 ss=np.minimum(s0+np.arange(c.steps+1)*c.dt*max(x[3],1.),end)
                 pos=self.track.point(ss);normal=self.track.normal(ss)
-                target=(self.global_reference.lateral(ss) if self.global_reference is not None else np.zeros_like(ss))
+                target=(reference.lateral(ss) if reference is not None else np.zeros_like(ss))
                 mid=np.clip(target,np.interp(ss,grid,lo),np.interp(ss,grid,hi));pos+=normal*mid[:,None]
                 xx=np.zeros((c.steps+1,9));xx[:,:2]=pos;xx[:,2]=np.unwrap(np.arctan2(-normal[:,0],normal[:,1]))
                 xx[:,2]+=2*np.pi*round((x[2]-xx[0,2])/(2*np.pi))
                 xx[:,3]=max(x[3],1.);xx[:,8]=ss;xx[0]=x
                 uu=np.zeros((c.steps,3));uu[:,2]=max(x[3],1.)
             guess=np.r_[xx.ravel(),uu.ravel()]
+            # A feasible-but-unconverged stationary candidate is only a seed.
+            # Require the same corridor and a stationary state within 1e-4
+            # of the previous input (SI units). Re-anchor the initial state;
+            # this is a numerical seed, never permission to execute a control.
+            if (retry is not None and np.array_equal(P[9:],retry[0][9:]) and
+                    np.allclose(P[:9],retry[0][:9],rtol=0,atol=1e-4) and
+                    np.max(np.abs(x[3:6]))<1e-8 and abs(x[7])<1e-8):
+                guess=retry[1].copy();guess[:9]=x;self.last_seed='stationary_retry'
             solve_start=time.perf_counter()
             try:
                 sol=self.solver(x0=guess,p=P,lbx=self.lbx,ubx=self.ubx,lbg=self.lbg,ubg=self.ubg)
@@ -402,15 +486,22 @@ class MPCC:
             if not np.isfinite(w).all() or not np.isfinite(gg).all():
                 raise ValueError('nonfinite solver result')
             violation=max(np.max(self.lbg-gg),np.max(gg-self.ubg),np.max(self.lbx-w),np.max(w-self.ubx))
-            if not self.solver.stats()['success'] or not np.isfinite(w).all() or violation>2e-3:
+            self.last_violation=float(max(0.,violation))
+            if (solver_status=='ACADOS_2' and violation<=2e-3 and
+                    np.max(np.abs(x[3:6]))<1e-8 and abs(x[7])<1e-8):
+                self.retry_seed=(P.copy(),w.copy())
+            converged=bool(self.solver.stats()['success'])
+            feasible_candidate=c.accept_feasible_maxiter and solver_status=='ACADOS_2'
+            if not (converged or feasible_candidate) or not np.isfinite(w).all() or violation>2e-3:
                 raise ValueError('solver rejected')
             xx=w[:9*(c.steps+1)].reshape(-1,9);uu=w[9*(c.steps+1):].reshape(-1,3)
             valid,trace,clear=self.validate(x,uu,field)
             if not valid:raise ValueError('rollout rejected')
             if time.perf_counter()-start>c.accept_wall_time:raise ValueError('deadline rejected')
+            self.retry_seed=None
             self.previous=(xx,uu)
             self.backup=uu[1:].copy()
-            return dict(controls=uu,trajectory=trace,status='optimized',solver_status=solver_status,
+            return dict(controls=uu,trajectory=trace,status='optimized' if converged else 'feasible_verified',solver_status=solver_status,
                         corridor=corridor,clearance=clear,compute_ms=1000*(time.perf_counter()-start))
         except (RuntimeError,ValueError) as exc:
             failure=str(exc)

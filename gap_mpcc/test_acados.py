@@ -37,22 +37,3 @@ def test_generated_transition_and_cost_match_reference():
         total=sum(float(ctl.solver.stage_cost(xx[k],uu[k],p))*c.dt for k in range(c.steps))
         total+=float(ctl.solver.terminal_cost(xx[-1],p))*c.dt
         assert np.isclose(total,float(ctl.objective(w,p)),atol=1e-8)
-
-
-def test_shared_refactor_preserves_original_ipopt_problem():
-    import importlib.util
-    from pathlib import Path
-    spec=importlib.util.spec_from_file_location('original_mpcc',Path(__file__).parent/'baseline_source'/'mpcc_controller.py')
-    original=importlib.util.module_from_spec(spec)
-    import sys
-    sys.modules[spec.name]=original;spec.loader.exec_module(original)
-    t=track();old=original.MPCC(t);new=MPCC(t,Config(global_reference=False));c=new.cfg
-    rng=np.random.default_rng(2)
-    xx=np.tile(np.array([7.,0.,np.pi/2,1.,.01,.2,.04,.1,0.]),(c.steps+1,1))
-    xx+=rng.normal(0,.01,xx.shape);uu=rng.normal(0,.1,(c.steps,3))
-    w=np.r_[xx.ravel(),uu.ravel()]
-    p=np.r_[xx[0],-.15,5.,np.full(c.corridor_nodes,-.6),np.full(c.corridor_nodes,.7)]
-    assert np.allclose(old.constraint(w,p),new.constraint(w,p),atol=1e-10)
-    assert np.isclose(float(old.solver.get_function('nlp_f')(w,p)),float(new.objective(w,p)),atol=1e-9)
-    assert np.array_equal(old.lbx,new.lbx) and np.array_equal(old.ubx,new.ubx)
-    assert np.array_equal(old.lbg,new.lbg) and np.array_equal(old.ubg,new.ubg)

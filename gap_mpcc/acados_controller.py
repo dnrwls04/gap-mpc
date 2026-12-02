@@ -1,6 +1,6 @@
 """Compiled acados/HPIPM backend for the SAME Gap MPCC optimal-control problem.
 
-SQP is the default. SQP_RTI is opt-in; a zero status is never treated as proof of
+SQP is the supported mode; a zero status is never treated as proof of
 nonlinear feasibility: the shared full residual and rollout checks still apply.
 """
 from dataclasses import asdict
@@ -15,11 +15,27 @@ from mpcc_controller import Config, MPCC, integrate
 
 
 class AcadosMPCC(MPCC):
-    def __init__(self,track,cfg=Config(),mode='SQP',build_root=None):
-        if mode not in ('SQP','SQP_RTI'):raise ValueError('mode must be SQP or SQP_RTI')
+    def __init__(self,track,cfg=Config(),mode='SQP',build_root=None,globalization='MERIT_BACKTRACKING',hessian_terms='cost',iteration_limit=None,condensing_blocks=None,backtracking_factor=None):
+        if mode != 'SQP':raise ValueError('unsupported mode')
+        if globalization != 'MERIT_BACKTRACKING':raise ValueError('unsupported globalization')
+        if hessian_terms != 'cost':raise ValueError('unsupported Hessian terms')
+        if iteration_limit is not None and (type(iteration_limit) is not int or not 1<=iteration_limit<=50):
+            raise ValueError('iteration limit must be an integer in [1,50]')
+        if condensing_blocks is not None and (type(condensing_blocks) is not int or not 1<=condensing_blocks<=cfg.steps):
+            raise ValueError('condensing blocks must be an integer in [1,steps]')
+        if backtracking_factor is not None and not 0<backtracking_factor<1:
+            raise ValueError('backtracking factor must be in (0,1)')
+        self.hessian_terms=hessian_terms
+        self.globalization=globalization
         self.mode=mode
         self.build_root=Path(build_root or Path(__file__).parent/'acados_build').resolve()
         super().__init__(track,cfg)
+        if condensing_blocks is not None:self.solver.engine.update_qp_solver_cond_N(condensing_blocks)
+        if iteration_limit is not None:self.solver.engine.options_set('max_iter',iteration_limit)
+        if backtracking_factor is not None:self.solver.engine.options_set('globalization_alpha_reduction',backtracking_factor)
+        self.solver_settings=dict(hessian_terms=hessian_terms,iteration_limit=iteration_limit or 50,
+                                  condensing_blocks=condensing_blocks or min(5,cfg.steps),
+                                  backtracking_factor=.7 if backtracking_factor is None else backtracking_factor)
 
     def create_solver(self,nlp,opts):
         return AcadosAdapter(self)
@@ -35,15 +51,18 @@ class AcadosAdapter:
         if not (source/'lib'/'libacados.so').exists():
             raise RuntimeError('Set ACADOS_SOURCE_DIR to the compiled acados checkout')
         self.acados_commit=(source/'lib'/'git_commit_hash').read_text().strip()
-        signature=json.dumps(asdict(c),sort_keys=True).encode()+controller.track.s.tobytes()+controller.track.spline.c.tobytes()+controller.mode.encode()
+        signature=json.dumps(asdict(c),sort_keys=True).encode()+controller.track.s.tobytes()+controller.track.spline.c.tobytes()+controller.mode.encode()+controller.globalization.encode()
+        signature+=controller.hessian_terms.encode()
         signature+=Path(__file__).read_bytes()+Path(__file__).with_name('mpcc_controller.py').read_bytes()
         signature+=Path(__file__).with_name('global_reference.py').read_bytes()
         signature+=Path(__file__).with_name('footprint.py').read_bytes()
+        signature+=Path(__file__).with_name('smooth_corridor.py').read_bytes()
+        signature+=Path(__file__).with_name('local_reference.py').read_bytes()
         signature+=self.acados_commit.encode()+ca.__version__.encode()+str(source.resolve()).encode()
         key=hashlib.sha256(signature).hexdigest()[:16]
         root=controller.build_root/key;root.mkdir(parents=True,exist_ok=True)
         model=AcadosModel();model.name='gap_mpcc_'+key
-        x=ca.MX.sym('x',9);u=ca.MX.sym('u',3);p=ca.MX.sym('p',11+2*c.corridor_nodes)
+        x=ca.MX.sym('x',9);u=ca.MX.sym('u',3);p=ca.MX.sym('p',11+(4 if c.local_reference else 2)*c.corridor_nodes)
         model.x=x;model.u=u;model.p=p
         model.disc_dyn_expr=integrate(x,u,c.dt,c)
         self.transition=ca.Function('transition',[x,u],[model.disc_dyn_expr])
@@ -80,12 +99,13 @@ class AcadosAdapter:
         opt.qp_solver='PARTIAL_CONDENSING_HPIPM';opt.qp_solver_cond_N=min(5,n)
         opt.qp_solver_iter_max=100
         opt.nlp_solver_type=controller.mode;opt.nlp_solver_max_iter=50
-        opt.hessian_approx='EXACT';opt.exact_hess_dyn=0;opt.exact_hess_constr=0
+        opt.hessian_approx='EXACT'
+        opt.exact_hess_dyn=0
+        opt.exact_hess_constr=0
         opt.regularize_method='PROJECT';opt.levenberg_marquardt=.01
         opt.nlp_solver_tol_stat=1e-3;opt.nlp_solver_tol_eq=1e-4
         opt.nlp_solver_tol_ineq=1e-4;opt.nlp_solver_tol_comp=1e-3
-        if controller.mode=='SQP':
-            opt.globalization='MERIT_BACKTRACKING';opt.timeout_max_time=c.max_cpu_time
+        opt.globalization=controller.globalization;opt.timeout_max_time=c.max_cpu_time
         opt.print_level=0
         json_file=root/'ocp.json'
         library=root/'c_generated_code'/f'libacados_ocp_solver_{model.name}.so'
